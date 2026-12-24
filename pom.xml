@@ -34,7 +34,7 @@
     <jqwik.version>1.9.2</jqwik.version>
     <jacoco.version>0.8.12</jacoco.version>
     <spotless.version>2.44.3</spotless.version>
-    <spotbugs.plugin.version>4.8.6.4</spotbugs.plugin.version>
+    <spotbugs.plugin.version>4.10.5.0</spotbugs.plugin.version>
     <spotbugs.version>4.8.6</spotbugs.version>
   </properties>
 
