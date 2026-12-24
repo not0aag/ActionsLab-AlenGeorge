@@ -31,7 +31,7 @@
     <maven.compiler.release>17</maven.compiler.release>
     <junit.version>5.11.4</junit.version>
     <assertj.version>3.27.3</assertj.version>
-    <jqwik.version>1.9.2</jqwik.version>
+    <jqwik.version>1.10.2</jqwik.version>
     <jacoco.version>0.8.12</jacoco.version>
     <spotless.version>2.44.3</spotless.version>
     <spotbugs.plugin.version>4.8.6.4</spotbugs.plugin.version>
