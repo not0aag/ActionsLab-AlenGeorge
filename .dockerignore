@@ -1,0 +1,6 @@
+.git
+.github
+target
+**/.jqwik-database
+*.md
+docs
