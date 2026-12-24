@@ -1,0 +1,189 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7.0.1
+      - name: Set up Temurin 21
+        uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: Spotless
+        run: mvn -B spotless:check
+
+  build:
+    name: Build
+    needs: lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7.0.1
+      - name: Set up Temurin 21
+        uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: Package JAR
+        run: mvn -B -DskipTests package
+      - name: Upload runnable JAR
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: calculator-jar
+          path: target/calculator.jar
+          if-no-files-found: error
+      - name: Build summary
+        run: |
+          {
+            echo "## Build"
+            echo "Packaged \`target/calculator.jar\` with Java 21."
+            ls -l target/calculator.jar
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  test:
+    name: Test (${{ matrix.os }}, Java ${{ matrix.java }})
+    needs: build
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        java: ["17", "21"]
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7.0.1
+      - name: Set up Temurin ${{ matrix.java }}
+        uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+          cache: maven
+      - name: Verify
+        run: mvn -B verify
+      - name: Upload Surefire reports
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: surefire-${{ matrix.os }}-java${{ matrix.java }}
+          path: target/surefire-reports/
+          if-no-files-found: warn
+      - name: Test summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "## Test ${{ matrix.os }} / Java ${{ matrix.java }}"
+            echo "Ran \`mvn -B verify\`."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  coverage:
+    name: Coverage
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7.0.1
+      - name: Set up Temurin 21
+        uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: Generate JaCoCo report
+        run: mvn -B verify
+      - name: Upload coverage report
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: jacoco-report
+          path: target/site/jacoco/
+          if-no-files-found: error
+      - name: Coverage summary
+        shell: bash
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import csv
+          from pathlib import Path
+          path = Path("target/site/jacoco/jacoco.csv")
+          missed = covered = 0
+          with path.open(newline="") as handle:
+              for row in csv.DictReader(handle):
+                  missed += int(row["LINE_MISSED"])
+                  covered += int(row["LINE_COVERED"])
+          total = missed + covered
+          ratio = (covered / total * 100.0) if total else 0.0
+          print("## Coverage")
+          print(f"Line coverage: **{ratio:.2f}%** ({covered}/{total})")
+          print("Threshold: 90% line coverage, enforced by JaCoCo during \`verify\`.")
+          PY
+
+  static-analysis:
+    name: Static analysis
+    needs: coverage
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7.0.1
+      - name: Set up Temurin 21
+        uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: SpotBugs
+        run: mvn -B -DskipTests compile spotbugs:check
+      - name: Upload SpotBugs report
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: spotbugs-report
+          path: target/spotbugsXml.xml
+          if-no-files-found: warn
+
+  package-smoke:
+    name: Package smoke (${{ matrix.os }})
+    needs: static-analysis
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - name: Set up Temurin 21
+        uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Download runnable JAR
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: calculator-jar
+      - name: Evaluate 2+2
+        shell: bash
+        run: |
+          result="$(java -jar calculator.jar "2+2")"
+          echo "CLI output: ${result}"
+          test "${result}" = "4"
+          json="$(java -jar calculator.jar --json "2+2")"
+          echo "${json}"
+          echo "${json}" | grep -q '"formatted":"4"'
+      - name: Smoke summary
+        run: echo "Packaged JAR evaluated \`2+2\` as \`4\` on ${{ matrix.os }}." >> "$GITHUB_STEP_SUMMARY"

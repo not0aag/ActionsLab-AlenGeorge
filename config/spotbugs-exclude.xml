@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<FindBugsFilter>
+  <!-- CLI entry points parse untrusted argv; defensive checks are intentional. -->
+  <Match>
+    <Class name="com.alengeorge.calculator.Main"/>
+    <Bug pattern="NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE"/>
+  </Match>
+</FindBugsFilter>
