@@ -8,7 +8,7 @@ This repository is a worked example of turning a simulated GitHub Actions lab in
 |---|---|---|
 | [`ci.yml`](../.github/workflows/ci.yml) | push/PR to `main`, `workflow_dispatch` | Lint, build, test, coverage, SpotBugs, JAR smoke test |
 | [`codeql.yml`](../.github/workflows/codeql.yml) | push/PR to `main`, weekly schedule | CodeQL analysis for Java |
-| [`dependency-review.yml`](../.github/workflows/dependency-review.yml) | pull requests | Fail on newly introduced vulnerable dependencies |
+| [`dependency-review.yml`](../.github/workflows/dependency-review.yml) | pull requests | Fail on newly introduced vulnerable dependencies when Dependency Graph is enabled |
 | [`release.yml`](../.github/workflows/release.yml) | tags matching `v*.*.*` | Verify, package, and publish a GitHub Release |
 | [`nightly.yml`](../.github/workflows/nightly.yml) | daily schedule, `workflow_dispatch` | Full matrix plus PIT mutation testing |
 
@@ -50,6 +50,8 @@ permissions:
 ```
 
 Jobs that publish CodeQL results add `security-events: write`. The release workflow adds `contents: write` so it can create a GitHub Release. Dependency review needs `contents: read` only.
+
+Dependency review uses GitHub Dependency Graph. If that repository setting is off, the workflow records a warning and the Maven dependency tree instead of failing the pull request. Enable **Settings → Advanced Security → Dependency Graph** to restore the official review gate.
 
 ## Matrix strategy
 
